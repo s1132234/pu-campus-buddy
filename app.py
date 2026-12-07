@@ -42,7 +42,7 @@ if "demo_joins" not in st.session_state:
     st.session_state.demo_joins = [{"eventId": item["id"], "name": item["host"]} for item in DEMO]
 for key, value in {
     "pick_lat": MAP_START[0], "pick_lng": MAP_START[1], "picked": False,
-    "handled_click": None, "map_center": MAP_START[:], "map_zoom": 16, "map_key_id": 0,
+    "handled_click": None, "map_key_id": 0,
     "place": "", "address": "", "origin_lat": None, "origin_lng": None,
     "my_joins": set(),
 }.items():
@@ -223,26 +223,19 @@ with left:
 with right:
     st.header("在地圖選活動地點")
     st.caption(f"地圖初始顯示{MAP_START_NAME}；點地圖選點後，活動才會取得座標。地圖來源：© OpenStreetMap contributors。")
-    map_obj = folium.Map(location=st.session_state.map_center, zoom_start=st.session_state.map_zoom, tiles="OpenStreetMap", control_scale=True)
+    # 地圖本體每次都用相同參數建立，元件就不會重新載入（不會跳回原點）；
+    # 選點標記放在 FeatureGroup 動態加上，拖曳／縮放也不會觸發重畫。
+    map_obj = folium.Map(location=MAP_START, zoom_start=16, tiles="OpenStreetMap", control_scale=True)
+    marker_layer = folium.FeatureGroup(name="selected")
     if st.session_state.picked:
         selected = [float(st.session_state.pick_lat), float(st.session_state.pick_lng)]
-        folium.Marker(selected, tooltip="目前選取的活動位置").add_to(map_obj)
+        folium.Marker(selected, tooltip="目前選取的活動位置").add_to(marker_layer)
     map_key = f"place_picker_{st.session_state.map_key_id}"
-    result = st_folium(map_obj, height=330, width=None, key=map_key, returned_objects=["last_clicked", "bounds", "zoom"])
+    result = st_folium(
+        map_obj, height=330, width=None, key=map_key,
+        feature_group_to_add=marker_layer, returned_objects=["last_clicked"],
+    )
     if result:
-        bounds = result.get("bounds") or {}
-        southwest, northeast = bounds.get("_southWest"), bounds.get("_northEast")
-        if southwest and northeast:
-            try:
-                st.session_state.map_center = [
-                    (float(southwest["lat"]) + float(northeast["lat"])) / 2,
-                    (float(southwest["lng"]) + float(northeast["lng"])) / 2,
-                ]
-            except (KeyError, TypeError, ValueError):
-                pass
-        zoom = result.get("zoom")
-        if isinstance(zoom, (int, float)):
-            st.session_state.map_zoom = int(zoom)
         click = result.get("last_clicked")
         if click and click.get("lat") is not None and click.get("lng") is not None:
             new_click = (round(float(click["lat"]), 7), round(float(click["lng"]), 7))
